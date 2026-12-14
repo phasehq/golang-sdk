@@ -293,13 +293,11 @@ func (p *Phase) fetchSecrets(opts GetOptions) ([]SecretResult, error) {
 	var userData misc.AppKeyResponse
 
 	if offline {
-		cached, err := cacheRead(userDataCachePath(cfg.CacheDir))
+		cached, err := cachedUserData(cfg.CacheDir)
 		if err != nil {
-			return nil, fmt.Errorf("offline mode: no cached user data available: %w", err)
+			return nil, err
 		}
-		if err := json.Unmarshal(cached, &userData); err != nil {
-			return nil, fmt.Errorf("offline mode: failed to decode cached user data: %w", err)
-		}
+		userData = *cached
 	} else {
 		resp, err := network.FetchPhaseUser(p.TokenType, p.AppToken, p.Host)
 		if err != nil {
@@ -309,11 +307,10 @@ func (p *Phase) fetchSecrets(opts GetOptions) ([]SecretResult, error) {
 		if err := json.NewDecoder(resp.Body).Decode(&userData); err != nil {
 			return nil, fmt.Errorf("failed to decode user data: %w", err)
 		}
-		// Cache user data on success
+		// Cache user data on success, with the key share only when the token
+		// may be used offline
 		if cfg != nil {
-			if data, err := json.Marshal(&userData); err == nil {
-				_ = cacheWrite(userDataCachePath(cfg.CacheDir), data)
-			}
+			cacheUserData(cfg.CacheDir, &userData)
 		}
 	}
 
@@ -370,8 +367,9 @@ func (p *Phase) fetchSecrets(opts GetOptions) ([]SecretResult, error) {
 			return nil, fmt.Errorf("failed to fetch secrets: %w", fetchErr)
 		}
 		// Only cache full-env fetches — single-key fetches (keyDigest != "") return
-		// a subset and would overwrite the complete cache file.
-		if cfg != nil && keyDigest == "" {
+		// a subset and would overwrite the complete cache file. Without offline
+		// access nothing could decrypt them, so they are not kept.
+		if cfg != nil && keyDigest == "" && userData.OfflineAllowed() {
 			if data, err := json.Marshal(secrets); err == nil {
 				_ = cacheWrite(secretsCachePath(cfg.CacheDir, envName, appName, opts.AppID, opts.Path), data)
 			}

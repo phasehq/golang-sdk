@@ -50,12 +50,23 @@ type Organisation struct {
 }
 
 type AppKeyResponse struct {
-	UserID          string        `json:"user_id"`
-	AccountID       string        `json:"account_id"`
-	Organisation    *Organisation `json:"organisation"`
-	OfflineEnabled  bool          `json:"offline_enabled"`
-	WrappedKeyShare string        `json:"wrapped_key_share"`
-	Apps            []App         `json:"apps"`
+	UserID       string        `json:"user_id"`
+	AccountID    string        `json:"account_id"`
+	Organisation *Organisation `json:"organisation"`
+	// OfflineEnabled is the 1.x CLI's flag, which the Console always sends as
+	// false. OfflineAccess is the token's real setting.
+	OfflineEnabled bool `json:"offline_enabled"`
+	// OfflineAccess says whether this token's key share may be kept on disk.
+	// Nil when the Console is older than the setting: offline use stays on.
+	OfflineAccess   *bool  `json:"offline_access,omitempty"`
+	WrappedKeyShare string `json:"wrapped_key_share"`
+	Apps            []App  `json:"apps"`
+}
+
+// OfflineAllowed reports whether this token may be used offline, which means
+// keeping its key share on disk.
+func (r *AppKeyResponse) OfflineAllowed() bool {
+	return r.OfflineAccess == nil || *r.OfflineAccess
 }
 
 type GetContextOptions struct {
