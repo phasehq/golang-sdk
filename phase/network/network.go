@@ -117,7 +117,7 @@ func wrapTransportError(err error) error {
 
 func makeRequest(req *http.Request) ([]byte, error) {
 	client := getHTTPClient()
-	resp, err := client.Do(req)
+	resp, err := send(client, req)
 	if err != nil {
 		return nil, wrapTransportError(err)
 	}
@@ -207,7 +207,7 @@ func FetchPhaseUser(tokenType, appToken, host string) (*http.Response, error) {
 	}
 
 	req.Header = ConstructHTTPHeaders(tokenType, appToken)
-	resp, err := client.Do(req)
+	resp, err := send(client, req)
 	if err != nil {
 		return nil, wrapTransportError(err)
 	}
@@ -229,7 +229,7 @@ func FetchAppKey(tokenType, appToken, host string) (string, error) {
 	}
 
 	req.Header = ConstructHTTPHeaders(tokenType, appToken)
-	resp, err := client.Do(req)
+	resp, err := send(client, req)
 	if err != nil {
 		return "", wrapTransportError(err)
 	}
@@ -265,7 +265,7 @@ func FetchPhaseSecrets(tokenType, appToken, environmentID, host, path, keyDigest
 		req.Header.Set("KeyDigest", keyDigest)
 	}
 
-	resp, err := client.Do(req)
+	resp, err := send(client, req)
 	if err != nil {
 		return nil, wrapTransportError(err)
 	}
@@ -299,7 +299,7 @@ func FetchPhaseSecret(tokenType, appToken, environmentID, host, keyDigest, path 
 		req.Header.Set("Path", path)
 	}
 
-	resp, err := client.Do(req)
+	resp, err := send(client, req)
 	if err != nil {
 		return nil, wrapTransportError(err)
 	}
@@ -338,7 +338,7 @@ func CreatePhaseSecrets(tokenType, appToken, environmentID string, secrets []map
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Environment", environmentID)
 
-	resp, err := client.Do(req)
+	resp, err := send(client, req)
 	if err != nil {
 		return wrapTransportError(err)
 	}
@@ -364,7 +364,7 @@ func UpdatePhaseSecrets(tokenType, appToken, environmentID string, secrets []map
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Environment", environmentID)
 
-	resp, err := client.Do(req)
+	resp, err := send(client, req)
 	if err != nil {
 		return wrapTransportError(err)
 	}
@@ -390,7 +390,7 @@ func DeletePhaseSecrets(tokenType, appToken, environmentID string, secretIDs []s
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Environment", environmentID)
 
-	resp, err := client.Do(req)
+	resp, err := send(client, req)
 	if err != nil {
 		return wrapTransportError(err)
 	}

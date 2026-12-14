@@ -3,12 +3,20 @@ package phase
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/phasehq/golang-sdk/v2/phase/misc"
 )
+
+// ErrOfflineAccessNotEnabled is returned in offline mode when the token was
+// made without offline access, so its key share was never kept on disk.
+var ErrOfflineAccessNotEnabled = errors.New("Offline access is not enabled for this token.")
 
 // OfflineConfig controls offline caching behavior.
 // When set on a Phase instance, encrypted API responses are cached to CacheDir
@@ -90,4 +98,35 @@ func cacheWrite(fp string, data []byte) error {
 // cacheRead reads a cached file.
 func cacheRead(fp string) ([]byte, error) {
 	return os.ReadFile(fp)
+}
+
+// cacheUserData keeps what a token's online fetch returned. Without offline
+// access the key share is left out, so the copy names apps and environments
+// but decrypts nothing: only the Console can then hand the share out, and it
+// can refuse a revoked or copied token.
+func cacheUserData(cacheDir string, userData *misc.AppKeyResponse) {
+	kept := *userData
+	if !userData.OfflineAllowed() {
+		kept.WrappedKeyShare = ""
+	}
+	if data, err := json.Marshal(&kept); err == nil {
+		_ = cacheWrite(userDataCachePath(cacheDir), data)
+	}
+}
+
+// cachedUserData reads what cacheUserData kept, for offline mode. A copy
+// without a key share cannot decrypt anything, so it is refused plainly.
+func cachedUserData(cacheDir string) (*misc.AppKeyResponse, error) {
+	cached, err := cacheRead(userDataCachePath(cacheDir))
+	if err != nil {
+		return nil, fmt.Errorf("offline mode: no cached user data available: %w", err)
+	}
+	var userData misc.AppKeyResponse
+	if err := json.Unmarshal(cached, &userData); err != nil {
+		return nil, fmt.Errorf("offline mode: failed to decode cached user data: %w", err)
+	}
+	if !userData.OfflineAllowed() || userData.WrappedKeyShare == "" {
+		return nil, ErrOfflineAccessNotEnabled
+	}
+	return &userData, nil
 }

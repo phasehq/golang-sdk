@@ -1,11 +1,15 @@
 package phase
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
+
+	"github.com/phasehq/golang-sdk/v2/phase/misc"
 )
 
 func TestCacheWriteCreatesFileWithCorrectPerms(t *testing.T) {
@@ -133,5 +137,56 @@ func TestSecretsCachePath(t *testing.T) {
 	}
 	if filepath.Ext(p) != ".json" {
 		t.Errorf("expected .json extension, got %s", filepath.Ext(p))
+	}
+}
+
+// A token without offline access leaves no key share on disk, and offline mode
+// then says so plainly. A Console older than the setting sends none, and the
+// key share is kept as it always was.
+func TestOfflineAccessDecidesWhetherTheKeyShareIsKept(t *testing.T) {
+	off, on := false, true
+	for _, test := range []struct {
+		name   string
+		access *bool
+		kept   bool
+	}{
+		{"off", &off, false},
+		{"on", &on, true},
+		{"older Console", nil, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			cacheUserData(dir, &misc.AppKeyResponse{UserID: "user-1", OfflineAccess: test.access, WrappedKeyShare: "share"})
+
+			written, err := os.ReadFile(userDataCachePath(dir))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(written), `"wrapped_key_share":"share"`) != test.kept {
+				t.Fatalf("key share kept = %v, want %v: %s", !test.kept, test.kept, written)
+			}
+			userData, err := cachedUserData(dir)
+			if test.kept {
+				if err != nil || userData.WrappedKeyShare != "share" || userData.UserID != "user-1" {
+					t.Fatalf("offline read = %#v, %v", userData, err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrOfflineAccessNotEnabled) || err.Error() != "Offline access is not enabled for this token." {
+				t.Fatalf("offline read without offline access: %v", err)
+			}
+		})
+	}
+}
+
+// A cache an earlier version wrote, with the key share and the 1.x flag off,
+// still works offline.
+func TestAnEarlierCacheStillWorksOffline(t *testing.T) {
+	dir := t.TempDir()
+	if err := cacheWrite(userDataCachePath(dir), []byte(`{"user_id":"user-1","offline_enabled":false,"wrapped_key_share":"share","apps":[]}`)); err != nil {
+		t.Fatal(err)
+	}
+	if userData, err := cachedUserData(dir); err != nil || userData.WrappedKeyShare != "share" {
+		t.Fatalf("offline read of an earlier cache = %#v, %v", userData, err)
 	}
 }
